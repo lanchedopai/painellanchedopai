@@ -208,7 +208,7 @@
         <p class="text-[10px] font-semibold tracking-[0.16em] uppercase text-slate-400 mt-1">Gestão comercial</p>
       </div>
       <form id="form-login" onsubmit="return enviarLogin(event)" class="space-y-3" autocomplete="on">
-        <input type="email" id="campo-email" required autocomplete="username" placeholder="E-mail" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3 outline-purple-600">
+        <input type="text" id="campo-email" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="E-mail ou usuário" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3 outline-purple-600">
         <input type="password" id="campo-senha" required autocomplete="current-password" placeholder="Senha" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3 outline-purple-600">
         <p id="erro-senha" class="text-xs text-red-600 font-semibold hidden"></p>
         <button type="submit" id="btn-entrar" class="w-full bg-[var(--cor)] hover:bg-purple-900 text-white font-bold py-3 rounded-xl transition active:scale-95 text-sm shadow-md cursor-pointer">
@@ -217,8 +217,8 @@
       </form>
       <form id="form-recuperar" onsubmit="enviarRecuperacao(event)" class="hidden space-y-2.5 text-left" autocomplete="off">
         <p class="text-sm font-bold text-slate-900 text-center">Criar uma senha nova</p>
-        <p class="text-[11px] text-slate-500 text-center -mt-1">Use o código de recuperação de 8 números que você guardou.</p>
-        <input type="email" id="rec-email" required autocomplete="username" placeholder="E-mail do painel" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3">
+        <p class="text-[11px] text-slate-500 text-center -mt-1">Use o seu e-mail (ou usuário) e o código de recuperação de 8 números que você guardou.</p>
+        <input type="text" id="rec-email" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="E-mail ou usuário" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3">
         <input type="text" id="rec-codigo-campo" required inputmode="numeric" maxlength="9" placeholder="Código (8 números)" class="w-full text-center text-sm font-bold tracking-[0.3em] border border-gray-300 rounded-xl p-3">
         <input type="password" id="rec-nova" required minlength="8" autocomplete="new-password" placeholder="Nova senha (mín. 8)" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3">
         <input type="password" id="rec-confirma" required minlength="8" autocomplete="new-password" placeholder="Repita a nova senha" class="w-full text-center text-sm font-semibold border border-gray-300 rounded-xl p-3">
@@ -1568,6 +1568,17 @@
             <input type="password" id="senha-confirma" required minlength="8" autocomplete="new-password" placeholder="Repita a nova senha" class="border border-gray-300 rounded-xl p-2.5 text-sm">
             <button type="submit" id="btn-alterar-senha" class="sm:col-span-3 bg-[var(--cor)] hover:bg-purple-900 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer">Trocar senha</button>
           </form>
+          <div class="border-t pt-4 mt-1">
+          <form onsubmit="salvarUsuarioPainel(event)" class="space-y-2" autocomplete="off">
+            <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-user"></i> Nome de usuário</h3>
+            <p class="text-xs text-gray-500">Opcional. Com ele você entra no painel e no Guia de Bolso digitando o usuário no lugar do e-mail (a senha é a mesma).</p>
+            <div class="flex gap-2">
+              <input type="text" id="usuario-painel" maxlength="30" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: lanchedopai" class="flex-1 min-w-0 border border-gray-300 rounded-xl p-2.5 text-sm font-semibold">
+              <button type="submit" id="btn-salvar-usuario" class="bg-[var(--cor)] text-white font-bold px-4 rounded-xl text-sm cursor-pointer">Salvar</button>
+            </div>
+            <p id="usuario-status" class="text-xs text-gray-500"></p>
+          </form>
+          </div>
           <div class="border-t pt-4 mt-1 space-y-2.5">
             <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-life-ring"></i> Código de recuperação</h3>
             <p class="text-xs text-gray-500">Se você esquecer a senha, é com este código (e o seu e-mail) que você cria uma nova, em "Esqueci minha senha" na tela de entrada.</p>
@@ -2310,10 +2321,16 @@ async function tentarEntrar(e) {
   $('erro-senha').classList.add('hidden');
   setBotaoCarregando(btn, true);
   try {
+    if (email.indexOf('@') === -1) { // entrou com nome de usuário: o servidor diz qual é o e-mail
+      var rl = await comTempoLimite(sb.rpc('email_do_login', { p_login: email }), 20000, 'o servidor não respondeu em 20 segundos. Verifique a internet.');
+      if (rl.error) { mostrarErroLogin(/MUITAS/.test(rl.error.message || '') ? 'Muitas tentativas. Espere 1 minuto e tente de novo.' : /email_do_login|function/.test(rl.error.message || '') ? 'Entrar com usuário ainda não está instalado. Use o e-mail.' : 'Sem conexão. Tente de novo.'); return; }
+      if (!rl.data) { mostrarErroLogin('Usuário ou senha incorretos.'); return; }
+      email = rl.data;
+    }
     var res = await comTempoLimite(sb.auth.signInWithPassword({ email: email, password: senha }), 20000, 'o servidor não respondeu em 20 segundos. Verifique a internet.');
     if (res.error) {
       var m = res.error.message || '';
-      mostrarErroLogin(/Invalid login/i.test(m) ? 'E-mail ou senha incorretos.'
+      mostrarErroLogin(/Invalid login/i.test(m) ? 'E-mail/usuário ou senha incorretos.'
         : /not confirmed/i.test(m) ? 'E-mail ainda não confirmado. No Supabase, confirme o usuário (Authentication > Users).'
         : m);
       return;
@@ -5650,6 +5667,49 @@ function exportarCompras() {
   });
   baixarCSV('compras-' + m.ini.slice(0, 7) + '.csv', linhas);
 }
+
+  </script>
+  <script>
+/* ===== js/conta.js ===== */
+/* =====================================================================
+ * ACESSO AO PAINEL: nome de usuário (entrar com e-mail ou usuário)
+ * ===================================================================== */
+async function carregarUsuarioPainel() {
+  var campo = $('usuario-painel'), st = $('usuario-status');
+  if (!campo) return;
+  var r = await initClient().rpc('meu_usuario');
+  if (r.error) { st.textContent = 'Rode o SQL novo no Supabase para usar nome de usuário.'; st.className = 'text-xs text-rose-600'; return; }
+  campo.value = r.data || '';
+  st.textContent = r.data ? 'Você pode entrar com "' + r.data + '" ou com o e-mail.' : 'Ainda sem nome de usuário: hoje você entra só com o e-mail.';
+  st.className = 'text-xs text-gray-500';
+}
+async function salvarUsuarioPainel(e) {
+  e.preventDefault();
+  var campo = $('usuario-painel'), v = campo.value.trim().toLowerCase();
+  campo.value = v;
+  if (v && !/^[a-z0-9][a-z0-9._]{2,29}$/.test(v)) { toast('Use de 3 a 30 letras minúsculas, números, ponto ou _ (sem espaço e sem acento).', 'aviso'); return; }
+  var btn = $('btn-salvar-usuario');
+  setBotaoCarregando(btn, true);
+  try {
+    var r = await initClient().rpc('salvar_usuario', { p_usuario: v });
+    if (r.error) {
+      var m = r.error.message || '';
+      toast(/EM_USO/.test(m) ? 'Esse nome de usuário já está em uso. Escolha outro.' : /INVALIDO/.test(m) ? 'Nome de usuário inválido.' : 'Não foi possível salvar: ' + m, 'aviso');
+      return;
+    }
+    toast(v ? '✓ Pronto! Agora você também pode entrar com "' + v + '".' : 'Nome de usuário removido.', 'ok');
+    carregarUsuarioPainel();
+  } finally { setBotaoCarregando(btn, false, 'Salvar'); }
+}
+// os dados de acesso carregam junto com a aba Configurações
+(function () {
+  var orig = window.carregarConfiguracoesLoja;
+  window.carregarConfiguracoesLoja = function () {
+    carregarUsuarioPainel();
+    if (typeof carregarCodigoRecuperacao === 'function') carregarCodigoRecuperacao();
+    return orig ? orig.apply(this, arguments) : undefined;
+  };
+})();
 
   </script>
   <script>
